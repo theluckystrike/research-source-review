@@ -1,5 +1,5 @@
-import { PluginSettingTab, type SettingDefinitionItem } from 'obsidian';
-import { sponsorsSettingItems } from './license/github-obsidian';
+import { PluginSettingTab, type SettingDefinitionItem, type Setting } from 'obsidian';
+import { sponsorsSettingItems, proNoticeKind, renderProValueCard } from './license/github-obsidian';
 import { PRO_UI } from './pro';
 import type ResearchSourceReviewPlugin from './main';
 import { helloSettingItems } from './hello/settings';
@@ -13,7 +13,7 @@ export class ResearchSourceReviewSettingTab extends PluginSettingTab {
 
 	productSettingDefinitions(): SettingDefinitionItem[] {
 		return [
-			...(this.reviewPlugin.pro ? sponsorsSettingItems(this.reviewPlugin.pro, PRO_UI) : []),
+			{ name: 'Pro catalog value', visible: () => !this.reviewPlugin.pro || proNoticeKind(this.reviewPlugin.pro) === 'pitch', render: (setting: Setting) => { setting.settingEl.empty(); renderProValueCard(setting.settingEl, { pluginId: 'research-source-review', surface: 'settings', detail: PRO_UI.proSummary }); } }, ...(this.reviewPlugin.pro ? sponsorsSettingItems(this.reviewPlugin.pro, PRO_UI) : []),
 			{ name: 'Local review data', desc: 'Pins contain source text and note paths. Scans run when you select Scan saved pins. Reports are new Markdown notes in the vault root.' },
 		];
 	}
