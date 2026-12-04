@@ -13,7 +13,24 @@ export class ResearchSourceReviewSettingTab extends PluginSettingTab {
 
 	productSettingDefinitions(): SettingDefinitionItem[] {
 		return [
-			{ name: 'Pro catalog value', visible: () => !this.reviewPlugin.pro || proNoticeKind(this.reviewPlugin.pro) === 'pitch', render: (setting: Setting) => { setting.settingEl.empty(); renderProValueCard(setting.settingEl, { pluginId: 'research-source-review', surface: 'settings', detail: PRO_UI.proSummary }); } }, ...(this.reviewPlugin.pro ? sponsorsSettingItems(this.reviewPlugin.pro, PRO_UI) : []),
+			{
+				name: 'Pro catalog value',
+				visible: () => !this.reviewPlugin.pro || proNoticeKind(this.reviewPlugin.pro) === 'pitch',
+				render: (setting: Setting) => {
+					setting.settingEl.empty();
+					renderProValueCard(setting.settingEl, {
+						pluginId: 'research-source-review',
+						surface: 'settings',
+						detail: PRO_UI.proSummary,
+						proFeatures: [
+							'Create named review groups to organize pins by research project',
+							'Filter scans to a single project group without mixing unrelated sources',
+							'Save dated local Markdown review reports with approved and current text',
+						],
+					});
+				},
+			},
+			...(this.reviewPlugin.pro ? sponsorsSettingItems(this.reviewPlugin.pro, PRO_UI) : []),
 			{ name: 'Local review data', desc: 'Pins contain source text and note paths. Scans run when you select Scan saved pins. Reports are new Markdown notes in the vault root.' },
 		];
 	}
