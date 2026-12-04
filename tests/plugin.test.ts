@@ -3,7 +3,7 @@ import { App } from 'obsidian-test-mocks/obsidian';
 import type { SponsorsManager } from '../src/license/index';
 import ResearchSourceReviewPlugin from '../src/main';
 import { bindPro, resetPro } from '../src/pro';
-import { blockLink, normalizeData, paragraph, report, type Pin } from '../src/review';
+import { blockLink, canApprove, normalizeData, paragraph, renamedPath, report, type Comparison, type Pin } from '../src/review';
 import manifest from '../manifest.json';
 
 const initial: Pin = { id: 'p1', sourcePath: 'Source.md', blockId: 'limit', dependentPath: 'Conclusion.md', approved: '30 days', checkedAt: '2026-10-14T00:00:00.000Z', group: '' };
@@ -88,4 +88,59 @@ describe('review defects', () => {
 	it('reads a paragraph after an unclosed frontmatter marker', () => { expect(paragraph('---\n\n30 days ^limit', 'limit').text).toBe('30 days'); });
 	it('does not write saved data for a rename that changes no pin', async () => { const { plugin } = fixture(); await plugin.handleRename('Other.md', 'Moved.md'); expect(plugin.saveData).not.toHaveBeenCalled(); });
 	it('rejects a group name longer than 80 characters', async () => { pro(); const { plugin } = fixture(); expect(await plugin.addGroup('x'.repeat(81))).toBe(false); expect(await plugin.addGroup('x'.repeat(80))).toBe(true); });
+});
+
+describe('defensive edge cases', () => {
+	it('handles UTF-8 BOM before frontmatter and paragraphs while preserving offsets', () => {
+		const withFm = '\uFEFF---\r\ntitle: Paper\r\n---\r\n\r\n30 days ^limit\r\n';
+		const resFm = paragraph(withFm, 'limit');
+		expect(resFm.status).toBe('found');
+		expect(resFm.text).toBe('30 days');
+		expect(withFm.slice(resFm.start, resFm.end)).toBe('30 days ^limit');
+
+		const withHeading = '\uFEFF# Heading ^limit';
+		expect(paragraph(withHeading, 'limit').status).toBe('unsupported');
+
+		const withCr = '30 days ^limit\r';
+		expect(paragraph(withCr, 'limit').text).toBe('30 days');
+	});
+
+	it('guards paragraph, blockLink, canApprove, and report against null or non-string inputs', () => {
+		expect(paragraph(null as unknown as string, 'limit').status).toBe('missing-block');
+		expect(paragraph('30 days ^limit', null as unknown as string).status).toBe('unsupported');
+		expect(paragraph('', 'limit').status).toBe('missing-block');
+		expect(blockLink(null as unknown as string)).toBeNull();
+		expect(blockLink('')).toBeNull();
+		expect(blockLink('\uFEFFFolder\\Source#^limit')).toEqual({ path: 'Folder/Source', blockId: 'limit' });
+		expect(canApprove(null as unknown as Comparison, null as unknown as Comparison)).toBe(false);
+		expect(report(null as unknown as Comparison[], null as unknown as string, null as unknown as string)).toContain('No group filter');
+	});
+
+	it('normalizes Windows paths in renamedPath and normalizeData and rejects array data', () => {
+		expect(renamedPath('Research\\Source.md', 'Research', 'Archive')).toBe('Archive/Source.md');
+		expect(renamedPath('Research\\Sub\\Source.md', 'Research\\Sub\\', 'Archive\\Done\\')).toBe('Archive/Done/Source.md');
+		expect(renamedPath('Source.md', '', 'New.md')).toBe('Source.md');
+		expect(renamedPath(null as unknown as string, 'a', 'b')).toBe('');
+		expect(normalizeData(['bad'])).toEqual({ pins: [], groups: [] });
+		const normalized = normalizeData({
+			pins: [{ ...initial, sourcePath: 'Folder\\Source.md', dependentPath: 'Notes\\Conclusion.md', group: '  Lab  ' }],
+			groups: ['Lab'],
+		});
+		expect(normalized.pins[0]?.sourcePath).toBe('Folder/Source.md');
+		expect(normalized.pins[0]?.dependentPath).toBe('Notes/Conclusion.md');
+		expect(normalized.pins[0]?.group).toBe('Lab');
+	});
+
+	it('cleans up modal and pro references safely on repeated onunload', () => {
+		pro();
+		const { plugin } = fixture();
+		const close = vi.fn();
+		plugin.modal = { close } as never;
+		plugin.pro = { isPro: () => true } as never;
+		plugin.onunload();
+		expect(close).toHaveBeenCalledTimes(1);
+		expect(plugin.modal).toBeNull();
+		expect(plugin.pro).toBeNull();
+		expect(() => plugin.onunload()).not.toThrow();
+	});
 });

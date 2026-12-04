@@ -38,7 +38,14 @@ export default class ResearchSourceReviewPlugin extends Plugin {
 			this.registerInterval(window.setInterval(() => void pro.refresh(), 6 * 60 * 60 * 1000));
 		});
 	}
-	onunload(): void { this.modal?.close(); resetPro(); }
+	onunload(): void {
+		this.revision++;
+		const modal = this.modal;
+		this.modal = null;
+		modal?.close();
+		this.pro = null;
+		resetPro();
+	}
 
 	/** One mutation and one saved snapshot at a time. Restore local data if the write fails. */
 	private change<T>(action: () => Promise<T> | T, save: (value: T) => boolean = () => true): Promise<T> {
@@ -133,16 +140,19 @@ export default class ResearchSourceReviewPlugin extends Plugin {
 			return true;
 		});
 	}
-	async removePin(id: string): Promise<void> { await this.change(() => { this.settings.pins = this.settings.pins.filter((p) => p.id !== id); }); }
+	async removePin(id: string): Promise<void> {
+		if (typeof id !== 'string' || !id) return;
+		await this.change(() => { this.settings.pins = this.settings.pins.filter((p) => p.id !== id); });
+	}
 	async addGroup(name: string): Promise<boolean> {
-		if (!isPro() || !name.trim() || name.trim().length > 80) return false;
+		if (typeof name !== 'string' || !isPro() || !name.trim() || name.trim().length > 80) return false;
 		return this.change(() => {
 			if (!isPro()) return false;
 			const group = name.trim(); if (!this.settings.groups.includes(group)) this.settings.groups.push(group); return true;
 		});
 	}
 	async setGroup(id: string, group: string): Promise<boolean> {
-		if (!isPro()) return false;
+		if (typeof id !== 'string' || typeof group !== 'string' || !isPro()) return false;
 		return this.change(() => {
 			if (!isPro() || (group !== '' && !this.settings.groups.includes(group))) return false;
 			const pin = this.settings.pins.find((p) => p.id === id); if (!pin) return false; pin.group = group; return true;
